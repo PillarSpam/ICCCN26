@@ -16,23 +16,19 @@ def compute_distance(a, b):
 
 
 def compute_completion_time(tasks, compute_power, distance, rs):
-    return (1 - rs) * ((tasks + 1) / compute_power) + 0.1 * distance
+    return (1 - rs) * ((tasks + 1) / compute_power) + 1 * distance
 
 
 def bandit_reward(action, node_tasks, compute_power, start_node, rs):
-
     distance = compute_distance(start_node, action)
-
     cost = compute_completion_time(
         node_tasks[action],
         compute_power[action],
         distance,
         rs
     )
-
     reward = -cost 
-
-    return reward
+    return reward, cost 
 
 
 def epsilon_greedy_bandit(num_nodes, num_rounds, e, l_r):
@@ -41,7 +37,7 @@ def epsilon_greedy_bandit(num_nodes, num_rounds, e, l_r):
     reliability_scores = np.random.uniform(0.4, 1.0, size=num_nodes)
     q_values = np.zeros(num_nodes)
     task_lst = np.random.uniform(0, 10, num_nodes)
-    rewards = []
+    costs = []
 
 
     for i in range(num_rounds):
@@ -78,19 +74,15 @@ def epsilon_greedy_bandit(num_nodes, num_rounds, e, l_r):
         else:
             action = np.argmax(q_values)
 
-        reward = bandit_reward(
-            action,
-            task_lst,
-            computational_abilties,
-            start_node,
-            reliability_scores[action]
+        reward, cost = bandit_reward(
+            action, task_lst, computational_abilties, start_node, reliability_scores[action]
         )
 
-        rewards.append(reward)
+        costs.append(cost)
 
         q_values[action] += l_r * (reward - q_values[action])
 
-    m_a = get_moving_average(rewards)
+    m_a = get_moving_average(costs)
     return m_a
     #graph_rewards(m_a, n)
 
@@ -100,7 +92,7 @@ def ucb_bandit(num_nodes, num_rounds, alpha, l_r):
     reliability_scores = np.random.uniform(0.4, 1.0, size=num_nodes)
     q_values = np.zeros(num_nodes)
     task_lst = np.random.uniform(0, 10, num_nodes)
-    rewards = []
+    costs = []
     action_counts = [0 for i in range(len(computational_abilties))]
 
     for i in range(num_rounds):
@@ -148,19 +140,15 @@ def ucb_bandit(num_nodes, num_rounds, alpha, l_r):
             action = np.argmax(ucb_values)
         
         action_counts[action] += 1
-        reward = bandit_reward(
-            action,
-            task_lst,
-            computational_abilties,
-            start_node,
-            reliability_scores[action]
+        reward, cost = bandit_reward(
+            action, task_lst, computational_abilties, start_node, reliability_scores[action]
         )
 
-        rewards.append(reward)
+        costs.append(cost)
 
         q_values[action] += l_r * (reward - q_values[action])
 
-    m_a = get_moving_average(rewards)
+    m_a = get_moving_average(costs)
     return m_a
 
 
@@ -168,7 +156,7 @@ def ucb_bandit(num_nodes, num_rounds, alpha, l_r):
 def linucb_contextual(num_nodes, num_rounds, alpha):
     computational_abilties = [np.random.randint(1, 10) for i in range(num_nodes)]
     computational_abilties = np.array(computational_abilties)
-    rewards = []
+    costs = []
     reliability_scores = np.random.uniform(0.4, 1.0, size=num_nodes)
     d = 4 
     A = [np.identity(d) for _ in range(len(computational_abilties))]
@@ -229,20 +217,18 @@ def linucb_contextual(num_nodes, num_rounds, alpha):
         chosen = np.argmax(ucb_scores)
         x_chosen = feature_vectors[chosen]
 
-        reward = bandit_reward(
-            chosen,
-            task_lst,
-            computational_abilties,
-            start_node,
-            reliability_scores[chosen]
+        reward, cost = bandit_reward(
+            chosen, task_lst, computational_abilties, start_node, reliability_scores[chosen]
         )
 
-        rewards.append(reward)
+        costs.append(cost)
+
+        
 
     
         A[chosen] += np.outer(x_chosen, x_chosen.T)
         b[chosen] += reward * x_chosen
-    m_a = get_moving_average(rewards)
+    m_a = get_moving_average(costs)
     return m_a
     
 
@@ -251,7 +237,7 @@ def epsilon_greedy_contextual(num_nodes, num_rounds, e):
     computational_abilties = [np.random.randint(1, 10) for i in range(num_nodes)]
     computational_abilties = np.array(computational_abilties)
     reliability_scores = np.random.uniform(0.4, 1.0, size=num_nodes)
-    rewards = []
+    costs = []
     d = 4  
     A = [np.identity(d) for i in range(len(computational_abilties))]
     b = [np.zeros(d) for i in range(len(computational_abilties))]
@@ -316,23 +302,94 @@ def epsilon_greedy_contextual(num_nodes, num_rounds, e):
 
 
 
-        reward = bandit_reward(
-            action,
-            task_lst,
-            computational_abilties,
-            start_node,
-            reliability_scores[action]
+        reward, cost = bandit_reward(
+            action, task_lst, computational_abilties, start_node, reliability_scores[action]
         )
 
-        rewards.append(reward)
+        costs.append(cost)
 
         m = feature_vectors[action]
         A[action] += np.outer(m, m)
         b[action] += reward * m
-    m_a = get_moving_average(rewards)
+    m_a = get_moving_average(costs)
     return m_a
 
 
+def random(num_nodes, num_rounds):
+    computational_abilties = np.array([np.random.randint(1, 10) for i in range(num_nodes)])
+    reliability_scores = np.random.uniform(0.4, 1.0, size=num_nodes)
+    task_lst = np.random.uniform(0, 10, num_nodes)
+    costs = []
+ 
+    for i in range(num_rounds):
+ 
+        for task_ind in range(len(task_lst)):
+            if task_lst[task_ind] > 0:
+                task_lst[task_ind] = max(1, task_lst[task_ind] + np.random.choice([1, -1]))
+            else:
+                continue
+ 
+        if i % 100 == 0 and len(computational_abilties) > 1:
+            if np.random.random() < 0.5:
+                computational_abilties = np.append(computational_abilties, np.random.randint(1, 10))
+                task_lst = np.append(task_lst, np.random.uniform(0, 10))
+                reliability_scores = np.append(reliability_scores, np.random.uniform(0.4, 1.0))
+            else:
+                ind = np.random.randint(len(computational_abilties))
+                computational_abilties = np.delete(computational_abilties, ind)
+                task_lst = np.delete(task_lst, ind)
+                reliability_scores = np.delete(reliability_scores, ind)
+ 
+        start_node = np.random.randint(len(computational_abilties))
+ 
+        action = np.random.randint(len(computational_abilties))
+ 
+        _, cost = bandit_reward(
+            action, task_lst, computational_abilties, start_node, reliability_scores[action]
+        )
+        costs.append(cost)
+ 
+    return get_moving_average(costs)
+
+
+def greedy(num_nodes, num_rounds):
+    computational_abilties = np.array([np.random.randint(1, 10) for i in range(num_nodes)])
+    reliability_scores = np.random.uniform(0.4, 1.0, size=num_nodes)
+    task_lst = np.random.uniform(0, 10, num_nodes)
+    costs = []
+ 
+    for i in range(num_rounds):
+ 
+        for task_ind in range(len(task_lst)):
+            if task_lst[task_ind] > 0:
+                task_lst[task_ind] = max(1, task_lst[task_ind] + np.random.choice([1, -1]))
+            else:
+                continue
+ 
+        if i % 100 == 0 and len(computational_abilties) > 1:
+            if np.random.random() < 0.5:
+                computational_abilties = np.append(computational_abilties, np.random.randint(1, 10))
+                task_lst = np.append(task_lst, np.random.uniform(0, 10))
+                reliability_scores = np.append(reliability_scores, np.random.uniform(0.4, 1.0))
+            else:
+                ind = np.random.randint(len(computational_abilties))
+                computational_abilties = np.delete(computational_abilties, ind)
+                task_lst = np.delete(task_lst, ind)
+                reliability_scores = np.delete(reliability_scores, ind)
+ 
+        start_node = np.random.randint(len(computational_abilties))
+        
+        if start_node + 1 < len(computational_abilties):
+            action = start_node + 1
+        else:
+            action = start_node - 1
+ 
+        _, cost = bandit_reward(
+            action, task_lst, computational_abilties, start_node, reliability_scores[action]
+        )
+        costs.append(cost)
+ 
+    return get_moving_average(costs)
 
 
 
@@ -385,6 +442,22 @@ def run_simulation_4(num_bandits, num_nodes, num_rounds, e):
     m_a = get_moving_average(avg_rewards)
     return m_a
 
+def run_simulation_5(num_bandits, num_nodes, num_rounds, l_r):
+    all_costs = []
+    for _ in range(num_bandits):
+        costs = random(num_nodes, num_rounds)
+        all_costs.append(costs)
+    return get_moving_average(np.mean(all_costs, axis=0))
+
+def run_simulation_6(num_bandits, num_nodes, num_rounds, l_r):
+    all_costs = []
+    for _ in range(num_bandits):
+        costs = greedy(num_nodes, num_rounds)
+        all_costs.append(costs)
+    return get_moving_average(np.mean(all_costs, axis=0))
+
+
+
 def graph_rewards(rewards, num_runs, num_nodes, ind):
     x = [i + 1 for i in range(num_runs)]
     plt.figure()
@@ -392,9 +465,11 @@ def graph_rewards(rewards, num_runs, num_nodes, ind):
     plt.plot(x, rewards[1], label="context_UCB")
     plt.plot(x, rewards[2], label="UCB_norm")
     plt.plot(x, rewards[3], label="context_ep")
-    plt.legend(loc="lower right")
-    plt.xlabel("Runs")
-    plt.ylabel("Reward")
+    plt.plot(x, rewards[4], label="random")
+    plt.plot(x, rewards[5], label="greedy")
+    plt.legend(loc="upper right")
+    plt.xlabel("Rounds")
+    plt.ylabel("Completion Time")
     plt.title("N={}".format(num_nodes))
     plt.savefig("g{}.png".format(ind))
     plt.savefig("g{}.eps".format(ind), format="eps")
@@ -412,4 +487,6 @@ for i in range(1, 5):
     y2 = run_simulation_2(2, num_nodes, num_rounds, alpha)
     y3 = run_simulation_3(2, num_nodes, num_rounds,alpha, 0.1)
     y4 = run_simulation_4(2, num_nodes, num_rounds, 0.1)
-    graph_rewards([y1, y2, y3, y4], num_rounds, num_nodes, i)
+    y5 = run_simulation_5(2, num_nodes, num_rounds, 0.1)
+    y6 = run_simulation_5(2, num_nodes, num_rounds, 0.1)
+    graph_rewards([y1, y2, y3, y4, y5, y6], num_rounds, num_nodes, i)
